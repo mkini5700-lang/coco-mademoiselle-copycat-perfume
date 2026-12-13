@@ -94,6 +94,24 @@ function validate(recipe: string): void {
   if (/macerat|week/i.test(recipe)) {
     fail("entry must not require lab gear or long maceration");
   }
+  // Steps numbered 1 to 5 in order, not just five steps.
+  const numbers = steps.map((s) => Number(/^(\d+)\. /.exec(s)?.[1]));
+  for (let i = 0; i < numbers.length; i++) {
+    if (numbers[i] !== i + 1) {
+      fail(`entry steps must be numbered 1 to 5 in order, step ${i + 1} is ${numbers[i]}`);
+    }
+  }
+  // The ingredient quantities must add up: 7 drops top + 7 heart +
+  // 7 base = 21 drops in the bottle (the optional "1 drop orange"
+  // adjustment in step 5 is a tweak, not part of the blend).
+  const blendSteps = [STEP_2, STEP_3, STEP_4].join(" ");
+  const dropCounts = [...blendSteps.matchAll(/(\d+) drops?/g)].map((m) =>
+    Number(m[1]),
+  );
+  const totalDrops = dropCounts.reduce((a, b) => a + b, 0);
+  if (totalDrops !== 21) {
+    fail(`entry blend must total 21 drops, found ${totalDrops}`);
+  }
 }
 
 function main(): void {
