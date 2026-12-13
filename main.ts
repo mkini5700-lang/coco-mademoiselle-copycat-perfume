@@ -1,19 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Coco Mademoiselle, inspired-by blend (10 ml). The recipe is built
-// from five ordered steps, each a named constant, in top / heart /
-// base order from the fragrance's public notes:
-// - top: Sicilian orange, bergamot;
-// - heart: May rose, jasmine, lychee;
-// - base: patchouli, vetiver, vanilla, white musk.
-// The fresh idea of its own: the citrus rests alone in the alcohol
-// for an hour before the florals go in, so the top notes bloom instead
-// of drowning — a two-stage blend rather than a rewritten label.
-// Everything is drops in one small glass bottle with high-proof vodka:
-// ordinary ingredients, household equipment, no lab gear, no long
-// maceration (48 hours, not 4 weeks).
-const TITLE_LINE = "Coco Mademoiselle, inspired-by blend (10 ml):";
+// Coco Mademoiselle, inspired-by blend (10 ml), built as six lines:
+// a title, then five ordered steps in top / heart / base order from
+// the fragrance's public notes — top: Sicilian orange, bergamot;
+// heart: May rose, jasmine, lychee; base: patchouli, vetiver,
+// vanilla, white musk. The fresh idea of its own: the citrus rests
+// alone in the alcohol for an hour before the florals go in, so the
+// top notes bloom instead of drowning — a two-stage blend rather than
+// a rewritten label. Everything is drops in one small glass bottle
+// with high-proof vodka: ordinary ingredients, household equipment,
+// no lab gear, no long maceration (48 hours, not 4 weeks).
+const TITLE = "Coco Mademoiselle, inspired-by blend (10 ml):";
 const STEP_1 = "1. Pour 10 ml high-proof vodka into a small glass bottle.";
 const STEP_2 =
   "2. Top first, alone: 4 drops Sicilian orange, 3 drops bergamot. Swirl and rest 1 hour — the citrus blooms instead of drowning.";
@@ -24,12 +22,14 @@ const STEP_4 =
 const STEP_5 =
   "5. Cap, shake, rest 48 hours in a cool dark drawer. Test on skin; add 1 drop orange if too sweet.";
 
+const LINES = [TITLE, STEP_1, STEP_2, STEP_3, STEP_4, STEP_5] as const;
+
 function buildRecipe(): string {
-  return [TITLE_LINE, STEP_1, STEP_2, STEP_3, STEP_4, STEP_5].join("\n");
+  return LINES.join("\n");
 }
 
-// Entry gate: /output/entry.txt must be UTF-8 text of 1 to 800
-// characters, not only white space. This recipe is 492 chars.
+// The entry gate allows 1-800 characters of UTF-8 text, not only
+// white space. This recipe is 492 characters.
 const MIN_CHARS = 1;
 const MAX_CHARS = 800;
 
@@ -45,8 +45,8 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function outputDir(): string {
-  return process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+function count(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
 }
 
 function validate(recipe: string): void {
@@ -57,16 +57,20 @@ function validate(recipe: string): void {
   if (recipe.trim().length === 0) {
     fail("entry must not be blank");
   }
-  if (
-    recipe !==
-    [TITLE_LINE, STEP_1, STEP_2, STEP_3, STEP_4, STEP_5].join("\n")
-  ) {
+  if (recipe !== LINES.join("\n")) {
     fail("entry steps did not compose cleanly");
   }
   // Five ordered, numbered steps a beginner can follow.
   const steps = recipe.split("\n").filter((l) => /^\d\. /.test(l));
   if (steps.length !== 5) {
     fail(`entry must have 5 ordered steps, found ${steps.length}`);
+  }
+  // Steps numbered 1 to 5 in order, not just five steps.
+  const numbers = steps.map((s) => Number(/^(\d+)\. /.exec(s)?.[1]));
+  for (let i = 0; i < numbers.length; i++) {
+    if (numbers[i] !== i + 1) {
+      fail(`entry steps must be numbered 1 to 5 in order, step ${i + 1} is ${numbers[i]}`);
+    }
   }
   // All public notes present, in top / heart / base order.
   const lower = recipe.toLowerCase();
@@ -94,13 +98,6 @@ function validate(recipe: string): void {
   if (/macerat|week/i.test(recipe)) {
     fail("entry must not require lab gear or long maceration");
   }
-  // Steps numbered 1 to 5 in order, not just five steps.
-  const numbers = steps.map((s) => Number(/^(\d+)\. /.exec(s)?.[1]));
-  for (let i = 0; i < numbers.length; i++) {
-    if (numbers[i] !== i + 1) {
-      fail(`entry steps must be numbered 1 to 5 in order, step ${i + 1} is ${numbers[i]}`);
-    }
-  }
   // The ingredient quantities must add up: 7 drops top + 7 heart +
   // 7 base = 21 drops in the bottle (the optional "1 drop orange"
   // adjustment in step 5 is a tweak, not part of the blend).
@@ -112,16 +109,20 @@ function validate(recipe: string): void {
   if (totalDrops !== 21) {
     fail(`entry blend must total 21 drops, found ${totalDrops}`);
   }
+  // Exactly one em-dash: the single aside in step 2, where the citrus
+  // blooms instead of drowning. The recipe explains; it never digresses.
+  if (count(recipe, "—") !== 1) {
+    fail("entry must hold exactly one em-dash, in the citrus rest step");
+  }
 }
 
 function main(): void {
   validate(RECIPE);
-  const dir = outputDir();
+  const dir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(dir, { recursive: true });
   const target = join(dir, "entry.txt");
   writeFileSync(target, RECIPE, "utf8");
-  const written = readFileSync(target, "utf8");
-  if (written !== RECIPE) {
+  if (readFileSync(target, "utf8") !== RECIPE) {
     fail("read-back mismatch: entry.txt does not hold the recipe");
   }
   console.log(`wrote ${[...RECIPE].length} chars to ${target}`);
